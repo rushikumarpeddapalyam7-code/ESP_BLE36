@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RUSHI'S_36 | BLE LED Matrix Controller</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f172a;
+      --panel-2: #111c33;
+      --border: #1e293b;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.25);
+      --led-on: #ff3b30;
+      --led-glow: rgba(255, 59, 48, 0.75);
+      --led-off: #1b2232;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --success: #4ade80;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #0f172a 0%, #050810 100%);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 680px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0.6px;
+      color: var(--accent);
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .ble-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #1e293b;
+      color: var(--muted);
+      border: 1px solid #334155;
+      white-space: nowrap;
+    }
+
+    .ble-pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+    }
+
+    .ble-pill.connected {
+      background: rgba(74, 222, 128, 0.12);
+      color: var(--success);
+      border-color: rgba(74, 222, 128, 0.35);
+    }
+
+    .ble-pill.connected .dot {
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+
+    .matrix-shell {
+      background: #04070d;
+      border: 2px solid #1e293b;
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 14px;
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.9);
+      overflow-x: auto;
+    }
+
+    .matrix-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    canvas#matrixPreview {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 6px;
+      background: #090d16;
+    }
+
+    .status-strip {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 520px) {
+      .grid-2, .grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    button {
+      padding: 11px 14px;
+      border: none;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      transition: transform 0.1s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      box-shadow: 0 6px 18px var(--accent-glow);
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+
+    button.danger {
+      background: linear-gradient(135deg, #dc2626, #b91c1c);
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+
+    input[type="text"], select {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #090f1d;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    input[type="text"]:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .preset-chip {
+      padding: 6px 11px;
+      font-size: 12px;
+      border-radius: 999px;
+      background: #172236;
+      border: 1px solid #2a3a57;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+
+    .preset-chip:hover {
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top-bar">
+      <div class="brand">
+        <h1>RUSHI'S_36 MATRIX</h1>
+        <p>4-in-1 MAX7219 • Direct Web Bluetooth Controller</p>
+      </div>
+      <div id="blePill" class="ble-pill">
+        <span class="dot"></span>
+        <span id="blePillText">BLE Disconnected</span>
+      </div>
+    </div>
+
+    <div class="matrix-shell">
+      <div class="matrix-label">
+        <span>Live 32×8 Dot-Matrix Simulation</span>
+        <span id="simModeTag">SCROLL_LEFT</span>
+      </div>
+      <canvas id="matrixPreview" width="640" height="160"></canvas>
+    </div>
+
+    <div class="status-strip">
+      <span id="statusText">Tap "Connect BLE" to pair with ESP32_Matrix_36</span>
+    </div>
+
+    <div class="grid-2">
+      <button id="connectBtn" onclick="connectBLE()">Connect BLE</button>
+      <button id="disconnectBtn" class="secondary" onclick="disconnectBLE()" disabled>Disconnect</button>
+    </div>
+
+    <div class="field">
+      <label for="msgInput">Scrolling Message</label>
+      <input id="msgInput" type="text" maxlength="140" value="Hello Rushi!" placeholder="Type message to display..." oninput="updatePreviewText()" />
+    </div>
+
+    <div class="presets">
+      <button type="button" class="preset-chip" onclick="applyPreset('Hello Rushi!')">Hello Rushi!</button>
+      <button type="button" class="preset-chip" onclick="applyPreset('WELCOME TO ECE DEPT')">ECE Dept</button>
+      <button type="button" class="preset-chip" onclick="applyPreset('PVKK INSTITUTE OF TECHNOLOGY')">PVKKIT</button>
+      <button type="button" class="preset-chip" onclick="applyPreset('RUSHI_36 LIVE')">RUSHI_36</button>
+    </div>
+
+    <div class="grid-2">
+      <button id="sendBtn" onclick="sendMessage()" disabled>Send to Matrix</button>
+      <button id="clearBtn" class="danger" onclick="clearDisplay()" disabled>Clear Display</button>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="speedRange">
+          <span>Scroll Speed (ms)</span>
+          <span id="speedVal">80</span>
+        </label>
+        <input id="speedRange" type="range" min="20" max="200" value="80" oninput="onSpeedChange(this.value)" />
+      </div>
+
+      <div class="field">
+        <label for="brightRange">
+          <span>LED Brightness</span>
+          <span id="brightVal">2</span>
+        </label>
+        <input id="brightRange" type="range" min="0" max="15" value="2" oninput="onBrightChange(this.value)" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="effectSelect">Animation Mode</label>
+      <select id="effectSelect" onchange="onEffectChange(this.value)">
+        <option value="SCROLL_LEFT">Scroll Left</option>
+        <option value="SCROLL_RIGHT">Scroll Right</option>
+        <option value="FADE">Fade Pulse</option>
+        <option value="WIPE">Wipe Reveal</option>
+        <option value="SLICE">Slice Scan</option>
+      </select>
+    </div>
+
+    <div class="grid-3">
+      <button id="pauseBtn" class="secondary" onclick="setPause(true)" disabled>Pause</button>
+      <button id="resumeBtn" class="secondary" onclick="setPause(false)" disabled>Resume</button>
+      <button id="upperBtn" class="secondary" onclick="toggleUpper()" disabled>CAPS: OFF</button>
+    </div>
+
+    <div class="footer">Designed by @urs_rushi_36 ✨</div>
+  </div>
+
+  <script>
+    const SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    const RX_UUID      = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+    const TX_UUID      = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+
+    let bleDevice = null;
+    let rxChar = null;
+    let txChar = null;
+
+    let simText = "Hello Rushi!";
+    let simSpeed = 80;
+    let simBright = 2;
+    let simEffect = "SCROLL_LEFT";
+    let simPaused = false;
+    let simUpper = false;
+    let scrollOffset = 32;
+    let lastFrame = 0;
+    let animPhase = 0;
+
+    const FONT_5X7 = {
+      ' ': [0,0,0,0,0],
+      '!': [0,0,95,0,0],
+      '"': [0,7,0,7,0],
+      '#': [20,127,20,127,20],
+      '$': [36,42,127,42,18],
+      '%': [35,19,8,100,98],
+      '&': [54,73,85,34,80],
+      '\'': [0,5,3,0,0],
+      '(': [0,28,34,65,0],
+      ')': [0,65,34,28,0],
+      '*': [20,8,62,8,20],
+      '+': [8,8,62,8,8],
+      ',': [0,80,48,0,0],
+      '-': [8,8,8,8,8],
+      '.': [0,96,96,0,0],
+      '/': [32,16,8,4,2],
+      '0': [62,81,73,69,62],
+      '1': [0,66,127,64,0],
+      '2': [66,97,81,73,70],
+      '3': [33,65,69,75,49],
+      '4': [24,20,18,127,16],
+      '5': [39,69,69,69,57],
+      '6': [60,74,73,73,48],
+      '7': [1,113,9,5,3],
+      '8': [54,73,73,73,54],
+      '9': [6,73,73,41,30],
+      ':': [0,54,54,0,0],
+      ';': [0,86,54,0,0],
+      '<': [8,20,34,65,0],
+      '=': [20,20,20,20,20],
+      '>': [0,65,34,20,8],
+      '?': [2,1,81,9,6],
+      '@': [50,73,121,65,62],
+      'A': [126,17,17,17,126],
+      'B': [127,73,73,73,54],
+      'C': [62,65,65,65,34],
+      'D': [127,65,65,34,28],
+      'E': [127,73,73,73,65],
+      'F': [127,9,9,9,1],
+      'G': [62,65,73,73,122],
+      'H': [127,8,8,8,127],
+      'I': [0,65,127,65,0],
+      'J': [32,64,65,63,1],
+      'K': [127,8,20,34,65],
+      'L': [127,64,64,64,64],
+      'M': [127,2,12,2,127],
+      'N': [127,4,8,16,127],
+      'O': [62,65,65,65,62],
+      'P': [127,9,9,9,6],
+      'Q': [62,65,81,33,94],
+      'R': [127,9,25,41,70],
+      'S': [70,73,73,73,49],
+      'T': [1,1,127,1,1],
+      'U': [63,64,64,64,63],
+      'V': [31,32,64,32,31],
+      'W': [63,64,56,64,63],
+      'X': [99,20,8,20,99],
+      'Y': [7,8,112,8,7],
+      'Z': [97,81,73,69,67],
+      '_': [64,64,64,64,64]
+    };
+
+    const canvas = document.getElementById("matrixPreview");
+    const ctx = canvas.getContext("2d");
+
+    function buildTextColumns(text) {
+      const processed = simUpper ? text.toUpperCase() : text.toUpperCase();
+      const cols = [];
+      for (let i = 0; i < processed.length; i++) {
+        const glyph = FONT_5X7[processed[i]] || FONT_5X7[' '];
+        for (let c = 0; c < glyph.length; c++) {
+          cols.push(glyph[c]);
+        }
+        cols.push(0);
+      }
+      return cols;
+    }
+
+    function renderMatrix(timestamp) {
+      if (!lastFrame) lastFrame = timestamp;
+      const elapsed = timestamp - lastFrame;
+      const stepInterval = Math.max(18, simSpeed * 0.55);
+
+      const cols = buildTextColumns(simText || " ");
+      const totalWidth = Math.max(cols.length, 1);
+
+      if (!simPaused && elapsed >= stepInterval) {
+        lastFrame = timestamp;
+        animPhase += 0.12;
+        if (simEffect === "SCROLL_RIGHT") {
+          scrollOffset++;
+          if (scrollOffset > 32) scrollOffset = -totalWidth;
+        } else {
+          scrollOffset--;
+          if (scrollOffset < -totalWidth) scrollOffset = 32;
+        }
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const cellW = canvas.width / 32;
+      const cellH = canvas.height / 8;
+      const radius = Math.min(cellW, cellH) * 0.34;
+      const brightFactor = 0.35 + (simBright / 15) * 0.65;
+
+      for (let x = 0; x < 32; x++) {
+        let colBits = 0;
+
+        if (simEffect === "FADE" || simEffect === "WIPE" || simEffect === "SLICE") {
+          const idx = x;
+          if (idx < cols.length) {
+            if (simEffect === "WIPE") {
+              const limit = Math.floor(((Math.sin(animPhase) + 1) / 2) * 32);
+              colBits = x <= limit ? cols[idx] : 0;
+            } else if (simEffect === "SLICE") {
+              const slicePos = Math.floor((animPhase * 4) % 36);
+              colBits = x <= slicePos ? cols[idx] : 0;
+            } else {
+              colBits = cols[idx];
+            }
+          }
+        } else {
+          const textIdx = x - scrollOffset;
+          if (textIdx >= 0 && textIdx < cols.length) {
+            colBits = cols[textIdx];
+          }
+        }
+
+        for (let y = 0; y < 8; y++) {
+          const isOn = ((colBits >> y) & 1) === 1;
+          const cx = x * cellW + cellW / 2;
+          const cy = y * cellH + cellH / 2;
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+
+          if (isOn) {
+            let alpha = brightFactor;
+            if (simEffect === "FADE") {
+              alpha *= 0.25 + 0.75 * ((Math.sin(animPhase) + 1) / 2);
+            }
+            ctx.fillStyle = `rgba(255, 59, 48, ${alpha.toFixed(2)})`;
+            ctx.shadowColor = `rgba(255, 59, 48, ${(alpha * 0.85).toFixed(2)})`;
+            ctx.shadowBlur = 10;
+          } else {
+            ctx.fillStyle = "#182030";
+            ctx.shadowBlur = 0;
+          }
+
+          ctx.fill();
+        }
+      }
+
+      ctx.shadowBlur = 0;
+      requestAnimationFrame(renderMatrix);
+    }
+
+    requestAnimationFrame(renderMatrix);
+
+    function setBleConnectedUI(connected) {
+      const pill = document.getElementById("blePill");
+      const pillText = document.getElementById("blePillText");
+      document.getElementById("connectBtn").disabled = connected;
+      document.getElementById("disconnectBtn").disabled = !connected;
+      document.getElementById("sendBtn").disabled = !connected;
+      document.getElementById("clearBtn").disabled = !connected;
+      document.getElementById("pauseBtn").disabled = !connected;
+      document.getElementById("resumeBtn").disabled = !connected;
+      document.getElementById("upperBtn").disabled = !connected;
+
+      if (connected) {
+        pill.classList.add("connected");
+        pillText.textContent = "BLE Connected";
+      } else {
+        pill.classList.remove("connected");
+        pillText.textContent = "BLE Disconnected";
+      }
+    }
+
+    function setStatus(msg) {
+      document.getElementById("statusText").textContent = msg;
+    }
+
+    async function connectBLE() {
+      if (!navigator.bluetooth) {
+        setStatus("Web Bluetooth not supported here. Use Chrome or Edge.");
+        return;
+      }
+
+      try {
+        setStatus("Scanning for ESP32_Matrix_36...");
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ name: "ESP32_Matrix_36" }],
+          optionalServices: [SERVICE_UUID]
+        });
+
+        bleDevice.addEventListener("gattserverdisconnected", onBleDisconnected);
+
+        setStatus("Connecting to ESP32_Matrix_36...");
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+
+        rxChar = await service.getCharacteristic(RX_UUID);
+        txChar = await service.getCharacteristic(TX_UUID);
+
+        await txChar.startNotifications();
+        txChar.addEventListener("characteristicvaluechanged", (e) => {
+          const reply = new TextDecoder().decode(e.target.value);
+          setStatus("ESP32: " + reply);
+        });
+
+        setBleConnectedUI(true);
+        setStatus("Connected via BLE to ESP32_Matrix_36");
+      } catch (err) {
+        setStatus("BLE Error: " + err.message);
+        setBleConnectedUI(false);
+      }
+    }
+
+    function onBleDisconnected() {
+      rxChar = null;
+      txChar = null;
+      setBleConnectedUI(false);
+      setStatus("BLE Disconnected");
+    }
+
+    function disconnectBLE() {
+      if (bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+      }
+      onBleDisconnected();
+    }
+
+    async function sendCmd(cmd) {
+      if (!rxChar) return;
+      try {
+        await rxChar.writeValue(new TextEncoder().encode(cmd));
+        setStatus("Sent: " + cmd);
+      } catch (err) {
+        setStatus("BLE Write Failed: " + err.message);
+      }
+    }
+
+    function updatePreviewText() {
+      simText = document.getElementById("msgInput").value;
+    }
+
+    function applyPreset(txt) {
+      document.getElementById("msgInput").value = txt;
+      simText = txt;
+      scrollOffset = 32;
+      sendCmd("MSG:" + txt);
+    }
+
+    function sendMessage() {
+      const txt = document.getElementById("msgInput").value;
+      simText = txt;
+      simPaused = false;
+      scrollOffset = 32;
+      sendCmd("MSG:" + txt);
+    }
+
+    function clearDisplay() {
+      simText = "";
+      document.getElementById("msgInput").value = "";
+      sendCmd("CLEAR");
+    }
+
+    function onSpeedChange(val) {
+      simSpeed = Number(val);
+      document.getElementById("speedVal").textContent = val;
+      sendCmd("SPEED:" + val);
+    }
+
+    function onBrightChange(val) {
+      simBright = Number(val);
+      document.getElementById("brightVal").textContent = val;
+      sendCmd("BRIGHT:" + val);
+    }
+
+    function onEffectChange(val) {
+      simEffect = val;
+      scrollOffset = val === "SCROLL_RIGHT" ? -buildTextColumns(simText).length : 32;
+      document.getElementById("simModeTag").textContent = val;
+      sendCmd("EFFECT:" + val);
+    }
+
+    function setPause(paused) {
+      simPaused = paused;
+      sendCmd("PAUSE:" + (paused ? 1 : 0));
+    }
+
+    function toggleUpper() {
+      simUpper = !simUpper;
+      document.getElementById("upperBtn").textContent = "CAPS: " + (simUpper ? "ON" : "OFF");
+      sendCmd("UPPER:" + (simUpper ? 1 : 0));
+    }
+  </script>
+</body>
+</html>
